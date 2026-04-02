@@ -45,5 +45,10 @@ export default class GameOverScene extends Phaser.Scene {
     this.input.keyboard.once('keydown-ENTER', () => {
       this.scene.start('GameScene');
     });
+
+    // Reiniciar con tap en tactil
+    this.input.once('pointerdown', () => {
+      this.scene.start('GameScene');
+    });
   }
 }

@@ -9,10 +9,14 @@ export default class GameScene extends Phaser.Scene {
     // Fondo
     this.add.image(width / 2, height / 2, 'background');
 
-    // Grupo de balas
-    this.bullets = this.physics.add.group();
+    // Puntuacion
+    this.score = 0;
+    this.scoreText = this.add
+      .text(16, 16, 'Puntos: 0', { fontSize: '22px', fill: '#ffffff' })
+      .setDepth(10);
 
-    // Grupo de obstaculos
+    // Grupos
+    this.bullets = this.physics.add.group();
     this.obstacles = this.physics.add.group();
 
     // Nave del jugador
@@ -24,10 +28,7 @@ export default class GameScene extends Phaser.Scene {
     this.spaceKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
 
     // Disparo con tap en pantalla tactil
-    this.input.on('pointerdown', (pointer) => {
-      this.player.x = pointer.x;
-      this.shoot();
-    });
+    this.input.on('pointerdown', () => this.shoot());
 
     // Control tactil: mover nave arrastrando
     this.input.on('pointermove', (pointer) => {
@@ -36,39 +37,36 @@ export default class GameScene extends Phaser.Scene {
       }
     });
 
-    // Temporizador de spawn de obstaculos
+    // Cadencia de disparo
+    this.lastFired = 0;
+
+    // Dificultad inicial
+    this.spawnDelay = 1200;
+    this.minSpeed = 120;
+    this.maxSpeed = 260;
+
+    // Temporizador de spawn
     this.obstacleTimer = this.time.addEvent({
-      delay: 1200,
+      delay: this.spawnDelay,
       callback: this.spawnObstacle,
       callbackScope: this,
       loop: true,
     });
 
-    // Control de cadencia de disparo
-    this.lastFired = 0;
+    // Aumentar dificultad cada 10 segundos
+    this.time.addEvent({
+      delay: 10000,
+      callback: this.increaseDifficulty,
+      callbackScope: this,
+      loop: true,
+    });
 
-    // Colision bala - obstaculo
-    this.physics.add.overlap(
-      this.bullets,
-      this.obstacles,
-      this.hitObstacle,
-      null,
-      this
-    );
-
-    // Colision obstaculo - jugador
-    this.physics.add.overlap(
-      this.player,
-      this.obstacles,
-      this.playerHit,
-      null,
-      this
-    );
+    // Colisiones
+    this.physics.add.overlap(this.bullets, this.obstacles, this.hitObstacle, null, this);
+    this.physics.add.overlap(this.player, this.obstacles, this.playerHit, null, this);
   }
 
-  update(time) {
-    const { width } = this.scale;
-
+  update() {
     // Movimiento horizontal con teclado
     if (this.cursors.left.isDown) {
       this.player.setVelocityX(-320);
@@ -80,23 +78,17 @@ export default class GameScene extends Phaser.Scene {
 
     // Disparo con espacio
     if (Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
-      this.shoot(time);
+      this.shoot();
     }
 
-    // Limpiar balas fuera de pantalla
-    this.bullets.getChildren().forEach((bullet) => {
-      if (bullet.y < -20) bullet.destroy();
-    });
-
-    // Limpiar obstaculos fuera de pantalla
-    this.obstacles.getChildren().forEach((obs) => {
-      if (obs.y > this.scale.height + 40) obs.destroy();
-    });
+    // Limpiar objetos fuera de pantalla
+    this.bullets.getChildren().forEach((b) => { if (b.y < -20) b.destroy(); });
+    this.obstacles.getChildren().forEach((o) => { if (o.y > this.scale.height + 40) o.destroy(); });
   }
 
-  shoot(time) {
+  shoot() {
     const now = this.time.now;
-    if (now - this.lastFired < 250) return; // cadencia: 1 bala cada 250ms
+    if (now - this.lastFired < 250) return;
     this.lastFired = now;
 
     const bullet = this.bullets.create(this.player.x, this.player.y - 30, 'bullet');
@@ -107,19 +99,35 @@ export default class GameScene extends Phaser.Scene {
   spawnObstacle() {
     const x = Phaser.Math.Between(24, this.scale.width - 24);
     const obs = this.obstacles.create(x, -24, 'obstacle');
-    const speed = Phaser.Math.Between(120, 260);
-    obs.setVelocityY(speed);
+    obs.setVelocityY(Phaser.Math.Between(this.minSpeed, this.maxSpeed));
     obs.body.allowGravity = false;
+  }
+
+  increaseDifficulty() {
+    // Spawn mas rapido (minimo 400ms)
+    this.spawnDelay = Math.max(400, this.spawnDelay - 100);
+    this.obstacleTimer.reset({
+      delay: this.spawnDelay,
+      callback: this.spawnObstacle,
+      callbackScope: this,
+      loop: true,
+    });
+
+    // Obstaculos mas veloces
+    this.minSpeed = Math.min(this.minSpeed + 20, 300);
+    this.maxSpeed = Math.min(this.maxSpeed + 30, 500);
   }
 
   hitObstacle(bullet, obstacle) {
     bullet.destroy();
     obstacle.destroy();
+    this.score += 10;
+    this.scoreText.setText(`Puntos: ${this.score}`);
   }
 
-  playerHit(player, obstacle) {
+  playerHit() {
     this.obstacleTimer.remove();
     this.physics.pause();
-    this.scene.start('GameOverScene', { score: 0 });
+    this.scene.start('GameOverScene', { score: this.score });
   }
 }
